@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    body { font-family: 'Inter', sans-serif; padding: 15px; font-size: 12px; color: #333; background: #fff; margin: 0; }
+    .header { position: sticky; top: 0; background: white; padding-bottom: 10px; z-index: 10; border-bottom: 1px solid #eee; margin-bottom: 15px; }
+    input { padding: 8px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 8px; width: 100%; box-sizing: border-box; }
+    button { cursor: pointer; padding: 6px 10px; border-radius: 4px; border: 1px solid #ccc; background: white; font-weight: 500; }
+    button:hover { background: #f5f5f5; }
+    button.primary { background: #18a0fb; color: white; border: none; width: 100%; padding: 10px; margin-bottom: 10px; }
+    button.export-all { background: #10a37f; color: white; border: none; width: 100%; margin-top: 10px; padding: 8px; }
+    
+    .theme-item { background: #f9f9f9; padding: 12px; border-radius: 8px; border: 1px solid #eee; margin-bottom: 10px; }
+    .theme-info { font-weight: 600; margin-bottom: 10px; display: block; font-size: 13px; }
+    .actions { display: flex; gap: 6px; align-items: center; }
+    .btn-css { background: #eee; border-color: #ccc; }
+    .btn-del { color: #f24822; border-color: #f24822; margin-left: auto; }
+    .btn-del:hover { background: #fff1ef; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h3 style="margin: 0 0 10px 0;">Theme Manager</h3>
+    <input type="text" id="themeName" placeholder="Nama Tema (ex: Retro Dark)">
+    <button class="primary" onclick="saveTheme()">Simpan Tema Aktif</button>
+  </div>
+  
+  <div id="themeList"></div>
+  
+  <button class="export-all" onclick="exportAll()">Export Semua ke .CSS</button>
+
+  <script>
+    const vscode = parent;
+    
+    // Minta data tema saat dibuka
+    vscode.postMessage({ pluginMessage: { type: 'load-themes' } }, '*');
+
+    function saveTheme() {
+      const name = document.getElementById('themeName').value;
+      if (!name) return alert('Beri nama tema dulu!');
+      vscode.postMessage({ pluginMessage: { type: 'save-theme', name } }, '*');
+      document.getElementById('themeName').value = '';
+    }
+
+    function exportAll() {
+      vscode.postMessage({ pluginMessage: { type: 'export-css-all' } }, '*');
+    }
+
+    function exportSingle(id) {
+      vscode.postMessage({ pluginMessage: { type: 'export-css-single', id } }, '*');
+    }
+
+    function apply(id) { vscode.postMessage({ pluginMessage: { type: 'apply-theme', id } }, '*'); }
+    function del(id) { if(confirm('Hapus tema ini secara permanen?')) vscode.postMessage({ pluginMessage: { type: 'delete-theme', id } }, '*'); }
+
+    window.onmessage = (event) => {
+      const msg = event.data.pluginMessage;
+      
+      if (msg.type === 'render-themes') {
+        const container = document.getElementById('themeList');
+        container.innerHTML = msg.themes.length ? '' : '<p style="color: #999; text-align: center;">Belum ada tema disimpan.</p>';
+        
+        msg.themes.forEach(theme => {
+          const card = document.createElement('div');
+          card.className = 'theme-item';
+          card.innerHTML = `
+            <span class="theme-info">${theme.name}</span>
+            <div class="actions">
+              <button onclick="apply('${theme.id}')">Apply</button>
+              <button class="btn-css" onclick="exportSingle('${theme.id}')">CSS</button>
+              <button class="btn-del" onclick="del('${theme.id}')">Delete</button>
+            </div>
+          `;
+          container.appendChild(card);
+        });
+      }
+
+      if (msg.type === 'download-css') {
+        const blob = new Blob([msg.content], { type: 'text/css' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = msg.filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.URL.revokeObjectURL(url);
+      }
+    };
+  </script>
+</body>
+</html>
